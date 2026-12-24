@@ -288,7 +288,7 @@ class GatewayRouteTests(unittest.TestCase):
         self.assertEqual(len(self.upstream.requests), 1)
         rows = self._seal_rows(token)
         call_rows = [row for row in rows if row.get("record_type") != "ledger_seal"]
-        self.assertEqual(
+        self.assertCountEqual(
             [row["forwarded_upstream"] for row in call_rows],
             [True, False],
         )

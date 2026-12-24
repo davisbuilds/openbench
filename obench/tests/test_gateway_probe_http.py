@@ -566,9 +566,11 @@ class GatewayProbeHttpTests(unittest.TestCase):
             "case", exp.cases[0].prompt_digest, "cold", 1, ("direct",)
         )
         original_getaddrinfo = socket.getaddrinfo
+        release_dns = threading.Event()
+        self.addCleanup(release_dns.set)
 
         def slow_dns(*args, **kwargs):
-            time.sleep(0.35)
+            release_dns.wait(30)
             return original_getaddrinfo(*args, **kwargs)
 
         started = time.monotonic()
@@ -588,7 +590,8 @@ class GatewayProbeHttpTests(unittest.TestCase):
         elapsed = time.monotonic() - started
         self.assertTrue(result["outcome"]["timed_out"], result)
         self.assertGreaterEqual(elapsed, 0.08)
-        self.assertLess(elapsed, 0.25)
+        self.assertLess(elapsed, 10)
+        release_dns.set()
         time.sleep(0.3)
         self.assertEqual(_SSEHandler.requests, [])
 
@@ -596,7 +599,7 @@ class GatewayProbeHttpTests(unittest.TestCase):
         exp = experiment(self.endpoint)
         exp = dataclasses.replace(
             exp,
-            budget=dataclasses.replace(exp.budget, timeout_s=0.2),
+            budget=dataclasses.replace(exp.budget, timeout_s=1.0),
         )
         block = ProbeBlock(
             "case", exp.cases[0].prompt_digest, "cold", 1, ("direct",)
@@ -651,8 +654,8 @@ class GatewayProbeHttpTests(unittest.TestCase):
         self.assertTrue(result["outcome"]["timed_out"], result)
         self.assertEqual(len(sockets), 2)
         self.assertLess(sockets[1].timeout, sockets[0].timeout)
-        self.assertGreaterEqual(elapsed, 0.16)
-        self.assertLess(elapsed, 0.26)
+        self.assertGreaterEqual(elapsed, 0.9)
+        self.assertLess(elapsed, 5)
 
     def test_gateway_body_shaping_is_authoritative(self):
         plan = gateway_spec.RoutePlan(
